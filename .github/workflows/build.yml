@@ -1,0 +1,48 @@
+name: Build mod
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: unzip -o "*.zip"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.2.1
+
+      - name: Build
+        working-directory: clientmod
+        run: gradle build
+
+      - name: Find Minecraft class names
+        if: always()
+        working-directory: clientmod
+        run: |
+          for j in $(find ~/.gradle . -name "*.jar" 2>/dev/null); do
+            if unzip -l "$j" 2>/dev/null | grep -q "InGameOverlayRenderer.class"; then
+              echo "== JAR with InGameOverlayRenderer: $j"
+              unzip -l "$j" | grep "InGameOverlayRenderer.class" || true
+            fi
+            if unzip -l "$j" 2>/dev/null | grep -q "client/sound/PositionedSoundInstance.class"; then
+              echo "== JAR with sounds: $j"
+              javap -cp "$j" net.minecraft.client.sound.PositionedSoundInstance | grep -E "master" || true
+              javap -cp "$j" net.minecraft.client.sound.SimpleSoundInstance | grep -E "forUI" || true
+            fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hasan4ik-client
+          path: clientmod/build/libs/*.jar
